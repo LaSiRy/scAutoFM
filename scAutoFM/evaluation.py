@@ -2,6 +2,7 @@ from lib import numpy_compat  # noqa: F401
 import argparse
 import datetime
 import numpy as np
+import random
 import time
 import torch
 import torch.backends.cudnn as cudnn
@@ -217,109 +218,180 @@ def get_args_parser():
     parser.add_argument('--h5ad-file', default=None, type=str, help='h5ad file location')
     parser.add_argument('--dataset_dir', default=None, type=str, help='directory where datasets store')
     parser.add_argument('--id-class-dict-file', default=None, type=str)
+    parser.add_argument(
+        '--eval_split',
+        '--eval-split',
+        default='valid',
+        choices=['valid', 'test'],
+        help='Dataset split used for evaluation (valid for development checks; '
+             'test for independent final evaluation after model selection)',
+    )
+    parser.add_argument(
+        '--check-data-only',
+        action='store_true',
+        help='validate and report the selected dataset without loading a model checkpoint',
+    )
     
     parser.add_argument('--dataset_save_dir', default='./out', type=str)
     parser.add_argument('--dataset_id', default='1', type=str)
             
     return parser
 
-def get_dataset(args):
+def get_eval_loader(args):
     import pickle
     with open('../Geneformer/geneformer/token_dictionary_gc30M.pkl', "rb") as f:
         gene_token_dict = pickle.load(f)
-    if args.custom_dataset:
-        if args.prepare_dataset:
-            from lib.datasets import data_process
-            h5ad_file = args.h5ad_file
-            args.nb_classes = data_process(h5ad_file, args.dataset_dir, data_num=None, val_size=0.1, test_size=0.1, label_name=args.label_name, random_state=42)
-        import os
-        train_data=load_from_disk(os.path.join(args.dataset_dir, "train.dataset"))
-        val_data=load_from_disk(os.path.join(args.dataset_dir,"valid.dataset"))
+    if args.prepare_dataset:
+        raise ValueError(
+            "evaluation.py only evaluates existing datasets; prepare data before evaluation"
+        )
+    if not args.dataset_dir:
+        raise ValueError("--dataset_dir is required")
 
-        def remove_cols(data, cols_to_keep):
-            other_cols = list(data.features.keys())
-            other_cols = [ele for ele in other_cols if ele not in cols_to_keep]
-            data = data.remove_columns(other_cols)
-            return data
-        cols_to_keep = ["label", "input_ids", "length"]
-
-        train_data = remove_cols(train_data, cols_to_keep)
-        val_data = remove_cols(val_data, cols_to_keep)
-
-        train_data = train_data.shuffle(seed=42) 
-        # if len(train_data) > 50000:
-        #     train_data = train_data.select(range(50000)) 
-
-        dataset_labels = train_data["label"]
-        label_counts = Counter(dataset_labels)
-
-        weights = [1.0 / label_counts[label] for label in dataset_labels]
-        sampler = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
+    if args.task_type == "cell":
+        if not args.custom_dataset:
+            raise ValueError("cell evaluation requires --custom-dataset")
+        dataset_path = Path(args.dataset_dir) / f"{args.eval_split}.dataset"
+        if not dataset_path.is_dir():
+            if args.eval_split == "test":
+                raise FileNotFoundError(
+                    f"Independent test dataset not found: {dataset_path}"
+                )
+            raise FileNotFoundError(f"Evaluation dataset does not exist: {dataset_path}")
+        eval_data = load_from_disk(str(dataset_path))
+        required_columns = {"label", "input_ids", "length"}
+        missing_columns = required_columns - set(eval_data.column_names)
+        if missing_columns:
+            raise ValueError(
+                f"{dataset_path} is missing columns: {sorted(missing_columns)}"
+            )
+        extra_columns = [
+            column for column in eval_data.column_names if column not in required_columns
+        ]
+        if extra_columns:
+            eval_data = eval_data.remove_columns(extra_columns)
+        if len(eval_data) == 0:
+            raise ValueError(f"Evaluation dataset is empty: {dataset_path}")
+        invalid_labels = sorted(
+            set(eval_data["label"]) - set(range(args.nb_classes))
+        )
+        if invalid_labels:
+            raise ValueError(
+                f"Labels outside [0, {args.nb_classes - 1}] in {dataset_path}: "
+                f"{invalid_labels}"
+            )
 
         data_collator = DataCollatorForCellClassification(
-            token_dictionary=gene_token_dict)
-
-        data_loader_train = torch.utils.data.DataLoader(
-            train_data,
-            batch_size=4,
-            collate_fn=data_collator,
-            sampler=sampler,
+            token_dictionary=gene_token_dict
         )
-
-        data_loader_val = torch.utils.data.DataLoader(
-            val_data, batch_size=32,
+        data_loader_eval = torch.utils.data.DataLoader(
+            eval_data,
+            batch_size=args.batch_size,
             collate_fn=data_collator,
             shuffle=False,
-            drop_last=False
-        )
-
-        return data_loader_train, data_loader_val
-
-    elif args.task_type == "gene":
-        trainset=load_from_disk(f"{args.dataset_dir}/train_gene_labeled_ksplit{args.dataset_id}.dataset")
-        valset=load_from_disk(f"{args.dataset_dir}/valid_gene_labeled_ksplit{args.dataset_id}.dataset")
-
-        trainset = trainset.shuffle(seed=42) 
-        # select_data = int(10000)
-        # trainset = trainset.select(range(select_data)) 
-            
-        max_trainset_len = max(trainset.select([i for i in range(len(trainset))])["length"])
-        max_valset_len = max(valset.select([i for i in range(len(valset))])["length"])
-        dataset_train = preprocess_classifier_batch(trainset, args.task_type, max_trainset_len, label_name="labels")
-        dataset_val = preprocess_classifier_batch(valset, args.task_type, max_valset_len, label_name="labels")
-
-        sampler_val = torch.utils.data.SequentialSampler(dataset_val)
-        sampler_train = torch.utils.data.RandomSampler(dataset_train)
-
-        data_collator = DataCollatorForGeneClassification(
-            token_dictionary=gene_token_dict)
-
-        data_loader_train = torch.utils.data.DataLoader(
-            dataset_train, sampler=sampler_train,
-            batch_size=6,
             num_workers=args.num_workers,
             pin_memory=args.pin_mem,
-            drop_last=True,
+            drop_last=False,
+        )
+        return data_loader_eval, dataset_path, len(eval_data)
+
+    if args.task_type == "gene":
+        dataset_path = Path(args.dataset_dir) / (
+            f"{args.eval_split}_gene_labeled_ksplit{args.dataset_id}.dataset"
+        )
+        if not dataset_path.is_dir():
+            if args.eval_split == "test":
+                raise FileNotFoundError(
+                    f"Independent test dataset not found: {dataset_path}"
+                )
+            raise FileNotFoundError(f"Evaluation dataset does not exist: {dataset_path}")
+        evalset = load_from_disk(str(dataset_path))
+        if len(evalset) == 0:
+            raise ValueError(f"Evaluation dataset is empty: {dataset_path}")
+        required_columns = {"labels", "input_ids", "length"}
+        missing_columns = required_columns - set(evalset.column_names)
+        if missing_columns:
+            raise ValueError(
+                f"{dataset_path} is missing columns: {sorted(missing_columns)}"
+            )
+        max_evalset_len = max(evalset["length"])
+        dataset_eval = preprocess_classifier_batch(
+            evalset,
+            args.task_type,
+            max_evalset_len,
+            label_name="labels",
         )
 
-        data_loader_val = torch.utils.data.DataLoader(
-            dataset_val, batch_size=32,
-            sampler=sampler_val, num_workers=args.num_workers,
-            pin_memory=args.pin_mem, drop_last=False
+        data_collator = DataCollatorForGeneClassification(
+            token_dictionary=gene_token_dict
         )
-        return data_loader_train, data_loader_val
+        sampler_eval = torch.utils.data.SequentialSampler(dataset_eval)
+        data_loader_eval = torch.utils.data.DataLoader(
+            dataset_eval,
+            batch_size=args.batch_size,
+            sampler=sampler_eval,
+            num_workers=args.num_workers,
+            pin_memory=args.pin_mem,
+            drop_last=False,
+        )
+        return data_loader_eval, dataset_path, len(evalset)
+
+    raise ValueError(f"Unsupported task_type: {args.task_type}")
+
+
+def json_safe(value):
+    if isinstance(value, dict):
+        return {str(key): json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, Path):
+        return str(value)
+    return value
 
 def main(args):
+    if args.task_type == "gene":
+        args.nb_classes = 2
+    elif args.task_type != "cell":
+        raise ValueError(f"Unsupported task_type: {args.task_type}")
+
+    data_loader_eval, dataset_path, dataset_rows = get_eval_loader(args)
+    dataset_summary = {
+        "status": "data_ok",
+        "task_type": args.task_type,
+        "eval_split": args.eval_split,
+        "dataset_path": str(dataset_path.resolve()),
+        "dataset_rows": dataset_rows,
+        "nb_classes": args.nb_classes,
+        "dataset_id": args.dataset_id if args.task_type == "gene" else None,
+    }
+    print(json.dumps(dataset_summary, ensure_ascii=False, sort_keys=True))
+    if args.check_data_only:
+        return dataset_summary
+
+    if not args.resume:
+        raise ValueError("--resume CHECKPOINT is required for model evaluation")
+    checkpoint_path = Path(args.resume)
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"Checkpoint does not exist: {checkpoint_path}")
+
     if args.task_type == "cell":
-        basemodel = BertForSequenceClassification.from_pretrained('../Geneformer/gf-12L-30M-i2048')
-    elif args.task_type == "gene":
-        basemodel = BertForTokenClassification.from_pretrained('../Geneformer/gf-12L-30M-i2048')
-        args.nb_classes=2 
-    config = BertConfig.from_pretrained('../Geneformer/gf-12L-30M-i2048/config.json')
+        basemodel = BertForSequenceClassification.from_pretrained(
+            '../Geneformer/gf-12L-30M-i2048'
+        )
+    else:
+        basemodel = BertForTokenClassification.from_pretrained(
+            '../Geneformer/gf-12L-30M-i2048'
+        )
+    config = BertConfig.from_pretrained(
+        '../Geneformer/gf-12L-30M-i2048/config.json'
+    )
     update_config_from_file(args.cfg)
 
     print(args)
-    args_text = yaml.safe_dump(args.__dict__, default_flow_style=False)
 
     device = torch.device(args.device)
 
@@ -327,16 +399,9 @@ def main(args):
     seed = args.seed + utils.get_rank()
     torch.manual_seed(seed)
     np.random.seed(seed)
-    # random.seed(seed)
-    cudnn.benchmark = True
-
-    # 创建数据集
-    # from lib.datasets import data_process
-    # h5ad_file = '/home/user3/lsy/llmtime/scAutoFM/data/h5ad/0a839c4b-10d0-4d64-9272-684c49a2c8ba/b50b6b99-fd44-4a6d-9ca8-b5b3479eabbd.h5ad'
-    # output_dir = "/home/user3/lsy/llmtime/scAutoFM/data/data"
-    # args.nb_classes = data_process(args.dataset_path, args.output_dir)
-    if args.custom_dataset or args.task_type=="gene":
-        data_loader_train, data_loader_val = get_dataset(args)
+    random.seed(seed)
+    cudnn.benchmark = False
+    cudnn.deterministic = True
 
     print(f"Creating SuperNet")
     print(cfg)
@@ -376,9 +441,16 @@ def main(args):
                'prefix_depth':cfg.SEARCH_SPACE.PREFIX_DEPTH,
                }
 
-    if args.resume:
-        checkpoint = torch.load(args.resume, map_location=device, weights_only=False) #
-        model.load_state_dict(checkpoint['model'], strict=False)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    if "model" not in checkpoint:
+        raise KeyError(f"Checkpoint has no 'model' state: {checkpoint_path}")
+    incompatible = model.load_state_dict(checkpoint['model'], strict=False)
+    if incompatible.missing_keys or incompatible.unexpected_keys:
+        print(
+            "Checkpoint key differences: "
+            f"missing={incompatible.missing_keys}, "
+            f"unexpected={incompatible.unexpected_keys}"
+        )
 
     if args.fp16:
         model.half()
@@ -399,7 +471,7 @@ def main(args):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     test_stats = evaluate(
-        data_loader_val,
+        data_loader_eval,
         model,
         args.task_type,
         device,
@@ -412,14 +484,35 @@ def main(args):
         is_LoRA=args.is_LoRA,
         is_prefix=args.is_prefix,
     )
-    print(f"Accuracy of the network on the valid dataset: {test_stats['acc']:.4f}")
-    with open(output_dir / "metrics.pkl", "wb") as f:
+    print(
+        f"Accuracy of the network on the {args.eval_split} dataset: "
+        f"{test_stats['acc']:.4f}"
+    )
+    result_payload = {
+        "status": "complete",
+        "task_type": args.task_type,
+        "eval_split": args.eval_split,
+        "dataset_path": str(dataset_path.resolve()),
+        "dataset_rows": dataset_rows,
+        "dataset_id": args.dataset_id if args.task_type == "gene" else None,
+        "checkpoint": str(checkpoint_path.resolve()),
+        "config": str(Path(args.cfg).resolve()),
+        "mode": args.mode,
+        "nb_classes": args.nb_classes,
+        "seed": args.seed,
+        "metrics": test_stats,
+    }
+    with open(output_dir / f"{args.eval_split}_metrics.pkl", "wb") as f:
         pickle.dump(test_stats, f)
+    with open(
+        output_dir / f"{args.eval_split}_metrics.json", "w", encoding="utf-8"
+    ) as f:
+        json.dump(json_safe(result_payload), f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return result_payload
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser('AutoFormer training and evaluation', parents=[get_args_parser()])
     args = parser.parse_args()
-    if args.output_dir:
-        Path(args.output_dir).mkdir(parents=True, exist_ok=True)
     main(args)

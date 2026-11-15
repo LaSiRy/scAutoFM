@@ -61,6 +61,14 @@ def dataset(adata, data_num=None, val_size=0.1, test_size=0.1, label_name="cell_
     # 打印拆分后的数据
     print(f"Train set size: {train_adata.n_obs} cells")
     print(f"Valid set size: {val_adata.n_obs} cells")
+    if test_adata is not None:
+        print(f"Test set size: {test_adata.n_obs} cells")
+
+    if test_size > 0:
+        assert test_adata is not None
+        assert train_adata.n_obs > 0
+        assert val_adata.n_obs > 0
+        assert test_adata.n_obs > 0
 
     return train_adata, val_adata, test_adata, unique_cell_types
 

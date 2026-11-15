@@ -1,0 +1,153 @@
+{
+  "status": "complete",
+  "protocol": "fixed donor-level split; train for fitting, valid for selection, test for final reporting",
+  "source_h5ad": "/data/lisy/projects/NOAH_geneformer/scAutoFM/out/human_dcm_hcm/human_dcm_hcm.h5ad",
+  "source_n_cells": 145092,
+  "donor_column": "donor_id",
+  "label_column": "disease",
+  "id_to_class": {
+    "0": "NF",
+    "1": "DCM",
+    "2": "HCM"
+  },
+  "splits": [
+    {
+      "split": "train",
+      "donors": [
+        "P1290",
+        "P1300",
+        "P1304",
+        "P1358",
+        "P1371",
+        "P1425",
+        "P1430",
+        "P1447",
+        "P1462",
+        "P1472",
+        "P1479",
+        "P1504",
+        "P1508",
+        "P1515",
+        "P1549",
+        "P1558",
+        "P1561",
+        "P1582",
+        "P1600",
+        "P1610",
+        "P1617",
+        "P1622",
+        "P1630",
+        "P1631",
+        "P1678",
+        "P1707",
+        "P1722",
+        "P1726",
+        "P1735"
+      ]
+    },
+    {
+      "split": "valid",
+      "donors": [
+        "P1422",
+        "P1510",
+        "P1539",
+        "P1606",
+        "P1702"
+      ]
+    },
+    {
+      "split": "test",
+      "donors": [
+        "P1437",
+        "P1516",
+        "P1602",
+        "P1685",
+        "P1718"
+      ]
+    }
+  ],
+  "statistics": [
+    {
+      "dataset": "human_dcm_hcm",
+      "split": "train",
+      "n_cells": 104033,
+      "n_donors": 29,
+      "n_classes_observed": 3,
+      "donors": {
+        "P1290": 3192,
+        "P1300": 2798,
+        "P1304": 4845,
+        "P1358": 3785,
+        "P1371": 4782,
+        "P1425": 2002,
+        "P1430": 3100,
+        "P1447": 2171,
+        "P1462": 4507,
+        "P1472": 4177,
+        "P1479": 1842,
+        "P1504": 1263,
+        "P1508": 7946,
+        "P1515": 3881,
+        "P1549": 3331,
+        "P1558": 4254,
+        "P1561": 2193,
+        "P1582": 5126,
+        "P1600": 6496,
+        "P1610": 4263,
+        "P1617": 3807,
+        "P1622": 1313,
+        "P1630": 4897,
+        "P1631": 2892,
+        "P1678": 3035,
+        "P1707": 2056,
+        "P1722": 4383,
+        "P1726": 4952,
+        "P1735": 744
+      },
+      "class_counts": {
+        "DCM": 31749,
+        "HCM": 38392,
+        "NF": 33892
+      }
+    },
+    {
+      "dataset": "human_dcm_hcm",
+      "split": "valid",
+      "n_cells": 23036,
+      "n_donors": 5,
+      "n_classes_observed": 3,
+      "donors": {
+        "P1422": 7204,
+        "P1510": 3034,
+        "P1539": 3283,
+        "P1606": 1090,
+        "P1702": 8425
+      },
+      "class_counts": {
+        "DCM": 1090,
+        "HCM": 10238,
+        "NF": 11708
+      }
+    },
+    {
+      "dataset": "human_dcm_hcm",
+      "split": "test",
+      "n_cells": 18023,
+      "n_donors": 5,
+      "n_classes_observed": 3,
+      "donors": {
+        "P1437": 3268,
+        "P1516": 2555,
+        "P1602": 7946,
+        "P1685": 2104,
+        "P1718": 2150
+      },
+      "class_counts": {
+        "DCM": 3268,
+        "HCM": 10050,
+        "NF": 4705
+      }
+    }
+  ],
+  "public_release_note": "Repository ships test/test.h5ad + test.dataset for independent final evaluation; train/valid remain local due to size."
+}

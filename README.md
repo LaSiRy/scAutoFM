@@ -100,42 +100,62 @@ print('Geneformer OK', TranscriptomeTokenizer)
 
 ## 2. Datasets
 
-Data are **not** in git. Prepare them under `scAutoFM/out/` (cell) or `scAutoFM/data/gene/` (gene).
+Most raw scRNA-seq matrices stay **out of git**. For **Figure 5 independent test evaluation**, this repository ships ready-to-use artifacts under `scAutoFM/public_data/` (see [`docs/data_processing.md`](docs/data_processing.md)):
+
+| Public path | What is included | Notes |
+|-------------|------------------|-------|
+| `public_data/aorta_with_test/` | `train/valid/test.dataset` + donor manifest / class dict | Donor-disjoint aorta cell-type task used for reported test ACC |
+| `public_data/human_dcm_hcm/` | `test.dataset` + donor manifest / class dict | Independent disease test split (18023 cells); train/valid stay local (multi‑GB) |
+
+These are the **tokenized** splits that `evaluation.py` / training loaders consume. Raw `.h5ad` sources are documented in [`docs/data_processing.md`](docs/data_processing.md) and rebuilt with `scripts/build_donor_splits.py` when needed. Other cell/gene tasks are still prepared locally under `scAutoFM/out/` or `scAutoFM/data/gene/`.
 
 ### 2.1 Cell classification tasks
 
 Expected layout for each dataset directory passed to `--dataset_dir` / `--dataset_path`:
 
 ```text
-out/<name>/
-  train.dataset/     # HuggingFace datasets.save_to_disk
-  valid.dataset/
-  [test.dataset/]    # optional; used by some search scripts
+out/<name>/   # or public_data/<name>/
+  train.dataset/     # training and subnet retraining
+  valid.dataset/     # architecture search and model selection
+  test.dataset/      # independent final evaluation
   *_id_class_dict.pkl
 ```
 
 Each split must contain at least columns: **`input_ids`**, **`label`**, **`length`**.
 
-| Dataset dir | Task | Label field (when preparing) | `--nb_classes` | Example sizes (train / valid) |
-|-------------|------|------------------------------|----------------|-------------------------------|
-| `./out/aorta` | cell type | `cell_type` | **12** | ~7700 / ~962 |
-| `./out/liver` | cell type | `cell_type` | **24** | ~17771 / ~2221 |
-| `./out/kidney` | cell type | `cell_type` | **13** | ~9100 / ~1138 |
-| `./out/kidney_balance` | cell type (balanced) | `cell_type` | **13** | ~2704 / ~338 |
-| `./out/human_dcm_hcm` | disease | `disease` | **3** (NF / DCM / HCM) | ~104k / ~23k |
+**Data partitioning and evaluation protocol.**
+
+For cell-level prediction tasks, the dataset is organized into three mutually exclusive partitions: `train.dataset`, `valid.dataset`, and `test.dataset`.
+
+- `train.dataset` is used for supernet training and subnet retraining.
+- `valid.dataset` is used for evolutionary architecture search, validation, and model/checkpoint selection.
+- `test.dataset` is held out from the entire model development process and used exclusively for final performance evaluation.
+
+The independent test set must not be used for architecture search, hyperparameter tuning, checkpoint selection, or model training. The test results reported in the manuscript are obtained by evaluating the selected subnet checkpoint on this independent test partition (`evaluation.py --eval_split=test`).
+
+| Dataset dir | Task | Label field (when preparing) | `--nb_classes` | Example sizes (train / valid / **test**) |
+|-------------|------|------------------------------|----------------|------------------------------------------|
+| `./public_data/aorta_with_test` | cell type (donor-split) | `label` | **12** | 6758 / 1379 / **1488** |
+| `./public_data/human_dcm_hcm` | disease (donor-split) | `label` | **3** (NF / DCM / HCM) | (local) / (local) / **18023** |
+| `./out/liver` | cell type | `cell_type` | **24** | ~17771 / ~2221 / (prepare locally) |
+| `./out/kidney` | cell type | `cell_type` | **13** | ~9100 / ~1138 / (prepare locally) |
+| `./out/kidney_balance` | cell type (balanced) | `cell_type` | **13** | ~2704 / ~338 / (prepare locally) |
+
+**Do not use** legacy `./out/aorta` (train/valid only, no independent `test.dataset`) for manuscript test numbers.
 
 **Prepare from `.h5ad`** (Ensembl IDs required):
 
 1. Ensure `adata.var` has `ensembl_id` (or `gene_ids`) and cells have raw counts; set `adata.obs["n_counts"]`.
-2. Use `prepare_data.py` / Geneformer `TranscriptomeTokenizer` to write tokenized HuggingFace datasets, then rename/split to `train.dataset` + `valid.dataset` under `./out/<name>/`.
-3. Keep an `*_id_class_dict.pkl` mapping `{id: class_name}`; set `--nb_classes` to `len(dict)`.
+2. Prefer **donor-level** splits for held-out test (see `scripts/build_donor_splits.py` and `docs/data_processing.md`).
+3. Use `prepare_data.py` / Geneformer `TranscriptomeTokenizer` to write tokenized HuggingFace datasets as `train.dataset` + `valid.dataset` + `test.dataset`.
+4. Keep an `*_id_class_dict.pkl` mapping `{id: class_name}`; set `--nb_classes` to `len(dict)`.
 
 Minimal check:
 
 ```bash
 python -c "
 from datasets import load_from_disk
-d = load_from_disk('./out/aorta/train.dataset')
+d = load_from_disk('./public_data/aorta_with_test/test.dataset')
 print(len(d), d.features)
 "
 ```
@@ -272,25 +292,32 @@ Then retrain with `--cfg=./experiments/scAutoFM/subnet/liver_searched.yaml --mod
 
 ### 4.3 Retrain / evaluate subnet
 
+Retraining still uses `valid.dataset` for periodic validation and checkpoint selection.
+Final evaluation uses `test.dataset` via `--eval_split=test`.
+Both stages may share the same `--dataset_dir` parent path; they load different splits.
+Use `./public_data/aorta_with_test` (not legacy `./out/aorta`) so a real independent test split is present.
+
 ```bash
 # retrain discovered aorta subnet
+# (train.dataset for updates; valid.dataset for validation / checkpoint selection)
 CUDA_VISIBLE_DEVICES=0 python supernet_train.py \
   --cfg="./experiments/scAutoFM/subnet/aorta.yaml" \
   --mode=retrain \
   --task_type=cell \
   --custom-dataset \
-  --dataset_dir="./out/aorta" \
+  --dataset_dir="./public_data/aorta_with_test" \
   --nb_classes=12 \
   --batch-size=4 --lr=2e-4 --epochs=50 --amp \
   --output_dir="./saves/subnet_aorta"
 
-# evaluate
+# independent final evaluation on test.dataset
 CUDA_VISIBLE_DEVICES=0 python evaluation.py \
   --cfg="./experiments/scAutoFM/subnet/aorta.yaml" \
   --mode=retrain \
   --task_type=cell \
   --custom-dataset \
-  --dataset_dir="./out/aorta" \
+  --dataset_dir="./public_data/aorta_with_test" \
+  --eval_split=test \
   --nb_classes=12 \
   --resume="./saves/subnet_aorta/checkpoint.pth" \
   --eval --amp
@@ -309,14 +336,51 @@ CUDA_VISIBLE_DEVICES=0 python supernet_train.py \
   --output_dir="./saves/subnet_dosage_split1"
 ```
 
+### 4.4 Independent Test Evaluation for Figure 5
+
+The Aorta example above illustrates the standard training and validation workflow. For reproducing the final test performance reported in Figure 5, the selected subnet checkpoint is evaluated on the independent `test.dataset`, rather than the `valid.dataset` used during architecture search and model selection.
+
+Donor-split artifacts and processing details: [`docs/data_processing.md`](docs/data_processing.md).
+
+From the `scAutoFM/` directory, run:
+
+```bash
+# Aorta (12 classes) — shipped under public_data/aorta_with_test
+CUDA_VISIBLE_DEVICES=0 python evaluation.py \
+  --cfg="./experiments/scAutoFM/subnet/aorta.yaml" \
+  --mode=retrain \
+  --task_type=cell \
+  --custom-dataset \
+  --dataset_dir="./public_data/aorta_with_test" \
+  --eval_split=test \
+  --nb_classes=12 \
+  --resume="./saves/subnet_aorta/checkpoint.pth" \
+  --eval --amp
+
+# Human DCM/HCM (3 classes) — shipped test split under public_data/human_dcm_hcm
+CUDA_VISIBLE_DEVICES=0 python evaluation.py \
+  --cfg="./experiments/scAutoFM/subnet/human.yaml" \
+  --mode=retrain \
+  --task_type=cell \
+  --custom-dataset \
+  --dataset_dir="./public_data/human_dcm_hcm" \
+  --eval_split=test \
+  --nb_classes=3 \
+  --resume="./saves/subnet_human/checkpoint.pth" \
+  --eval --amp
+```
+
+The evaluation script loads the selected checkpoint without further parameter updates and reports the performance on `test.dataset`. The validation set remains reserved for model development and selection. Replace checkpoint paths with your saved subnet run if different.
+
 ## 5. Checklist: “pull → runnable”
 
 1. [ ] Clone repo; `cd scAutoFM` (inner) for all commands  
 2. [ ] Install `requirements.txt` (or `source ./env_hologenomnics.sh`)  
 3. [ ] Place Geneformer `gf-12L-30M-i2048` + `geneformer/*.pkl` under repo-root `Geneformer/`  
-4. [ ] Prepare at least one cell dataset under `out/<name>/{train,valid}.dataset` **or** a gene fold under `data/gene/<task>/`  
+4. [ ] Use `public_data/aorta_with_test` (or prepare `out/<name>/{train,valid,test}.dataset`) / gene folds under `data/gene/<task>/`  
 5. [ ] Run the Geneformer sanity `python -c …` above  
-6. [ ] Train supernet → search → retrain with matching `--nb_classes` / `--dataset_id`  
+6. [ ] Train supernet → search → retrain (**valid** only for selection)  
+7. [ ] Final reported metrics: `evaluation.py --eval_split=test` (never silent fallback to valid)  
 
 If imports fail with NumPy / wandb errors, use `PYTHONNOUSERSITE=1` or `env_hologenomnics.sh`.
 

@@ -1,0 +1,4 @@
+dataset,split,n_cells,n_donors,n_classes_observed,donors,class_counts
+aorta,train,6758,7,12,"{""affected_1"": 1347, ""affected_2"": 947, ""affected_5"": 960, ""affected_6"": 711, ""affected_7"": 1435, ""affected_8"": 574, ""control_3"": 784}","{""Bcell"": 42, ""EC"": 83, ""Fibroblast"": 568, ""MSC"": 115, ""Mastcell"": 19, ""MonoMaphDC"": 1729, ""NK"": 395, ""Plasma"": 126, ""SMC1"": 700, ""SMC2"": 174, ""Tcell"": 2794, ""Unknown"": 13}"
+aorta,valid,1379,2,11,"{""affected_3"": 711, ""control_1"": 668}","{""Bcell"": 9, ""EC"": 54, ""Fibroblast"": 131, ""MSC"": 54, ""Mastcell"": 5, ""MonoMaphDC"": 317, ""NK"": 51, ""Plasma"": 5, ""SMC1"": 155, ""SMC2"": 77, ""Tcell"": 521}"
+aorta,test,1488,2,11,"{""affected_4"": 1274, ""control_2"": 214}","{""Bcell"": 12, ""EC"": 29, ""Fibroblast"": 71, ""MSC"": 24, ""Mastcell"": 21, ""MonoMaphDC"": 644, ""NK"": 69, ""Plasma"": 10, ""SMC1"": 92, ""SMC2"": 43, ""Tcell"": 473}"

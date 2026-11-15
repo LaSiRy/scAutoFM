@@ -134,6 +134,19 @@ Thumbs.db
 !README.md
 !docs/**/*.md
 
+# --- Public Figure-5 evaluation artifacts (override broad data ignores) ---
+!/scAutoFM/public_data/
+!/scAutoFM/public_data/**
+!/scAutoFM/public_data/**/*.arrow
+!/scAutoFM/public_data/**/*.pkl
+!/scAutoFM/public_data/**/*.csv
+!/scAutoFM/public_data/**/*.json
+!/scAutoFM/public_data/**/*.md
+# Keep raw matrices out of git (too large for this host's Git LFS bandwidth)
+scAutoFM/public_data/**/*.h5ad
+!/scAutoFM/scripts/
+!/scAutoFM/scripts/**
+
 # --- Local UMAP plotting scripts ---
 **/umap_plot.py
 **/umap_plot_*.py

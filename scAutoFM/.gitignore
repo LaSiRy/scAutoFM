@@ -116,6 +116,7 @@ venv.bak/
 .idea
 *.pkl
 *.pkl.json
+!public_data/**/*.pkl
 *.log.json
 /work_dirs
 /mmcls/.mim

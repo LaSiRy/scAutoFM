@@ -225,6 +225,9 @@ def get_args_parser():
     return parser
 
 def get_dataset(args):
+    # During training/retraining, only the validation split
+    # is used for periodic evaluation and checkpoint selection.
+    # The independent test split is reserved for evaluation.py.
     import pickle
     with open('../Geneformer/geneformer/token_dictionary_gc30M.pkl', "rb") as f:
         gene_token_dict = pickle.load(f)
@@ -446,8 +449,10 @@ def main(args):
         #         param.requires_grad = False
 
     if args.eval:
+        # Development-time check only: still uses the validation loader.
+        # Final independent test evaluation belongs in evaluation.py (--eval_split=test).
         test_stats = evaluate(data_loader_val, model, args.task_type, device,  mode = args.mode, retrain_config=retrain_config, is_adapter=args.is_adapter,is_LoRA=args.is_LoRA,is_prefix=args.is_prefix)
-        print(f"Accuracy of the network on the valid dataset test {test_stats['acc']:.1f}")
+        print(f"Validation accuracy: {test_stats['acc']:.1f}")
         return
 
     print("Start training")
@@ -466,13 +471,15 @@ def main(args):
         )
         lr_scheduler.step(epoch-args.start_epoch)
 
+        # Periodic validation + checkpoint selection on valid.dataset only.
+        # Do not load test.dataset here.
         if epoch % args.val_interval == 0 or epoch == args.epochs-1:
             test_stats = evaluate(data_loader_val, model, args.task_type, device, amp=args.amp, fp16=args.fp16, choices=choices, mode = args.mode, retrain_config=retrain_config,is_adapter=args.is_adapter,is_LoRA=args.is_LoRA,is_prefix=args.is_prefix)
-            print(f"Accuracy of the network on the valid dataset test : {test_stats['acc']:.1f}")
+            print(f"Validation accuracy: {test_stats['acc']:.1f}")
             max_accuracy = max(max_accuracy, test_stats["acc"])
             print(f'Max accuracy: {max_accuracy:.2f}')
             if "auc" in test_stats:
-                print(f"Auc of the network on the valid dataset test : {test_stats['auc']:.1f}")
+                print(f"Validation AUC: {test_stats['auc']:.1f}")
                 max_auc = max(max_auc, test_stats["auc"])
                 print(f'Max auc: {max_auc:.2f}')
 
