@@ -5,7 +5,7 @@ Parameter-efficient **prompt supernet** fine-tuning and evolutionary architectur
 **Repository:** https://github.com/LaSiRy/scAutoFM
 
 This repository ships **code + experiment YAML configs + Geneformer tokenizer sources**.  
-Raw scRNA-seq data, HuggingFace `.dataset` dumps, checkpoints, figures, logs, and baseline trees are **not** included (see `.gitignore`). You must prepare pretrained weights and task datasets locally before training.
+Raw scRNA-seq data and model checkpoints are **not** included; selected tokenized datasets and evaluation artifacts for Figure 5 are provided under `scAutoFM/public_data/` (see Section 2 and [`docs/data_processing.md`](docs/data_processing.md)). Other figures, logs, and baseline trees remain local (see `.gitignore`). You must still prepare pretrained Geneformer weights locally before training.
 
 ## Quick start (after `git clone`)
 
