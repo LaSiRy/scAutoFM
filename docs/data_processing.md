@@ -79,7 +79,7 @@ For runs that match the manuscript paths, either point `--dataset_dir` at `./pub
 
 | Split | #donors | Cells |
 |-------|---------|------:|
-| train | 14 | 104033 |
+| train | 29 | 104033 |
 | valid | 5 | 23036 |
 | test | 5 | 18023 |
 
