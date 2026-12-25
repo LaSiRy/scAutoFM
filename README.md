@@ -187,7 +187,6 @@ These labeled folds typically come from the Geneformer gene-classifier preproces
 | Path | Role |
 |------|------|
 | `experiments/scAutoFM/supernet/supernet-B_prompt.yaml` | Default prompt supernet search space (cell + gene) |
-| `experiments/scAutoFM/supernet/supernet-A_prompt.yaml` | Alternate supernet space (used in some search runs) |
 | `experiments/scAutoFM/subnet/<dataset>.yaml` | Fixed subnet for `--mode retrain` (contains `RETRAIN:` dims) |
 | `experiments/LoRA|Prefix|P_Adapter|S_Adapter/*.yaml` | Ablations |
 
@@ -249,7 +248,7 @@ Cell search loads **`valid.dataset`** from `--dataset_path` and needs a trained 
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python evolution.py \
-  --cfg="./experiments/scAutoFM/supernet/supernet-A_prompt.yaml" \
+  --cfg="./experiments/scAutoFM/supernet/supernet-B_prompt.yaml" \
   --mode=search \
   --task_type=cell \
   --dataset_path="./out/liver" \
@@ -284,7 +283,7 @@ After search finishes, `evolution.py` writes `checkpoint-<epoch>.pth.tar` under 
 python get_optimal_subnet.py \
   --checkpoint_path="./saves/search_liver/checkpoint-20.pth.tar" \
   --assessment=acc \
-  --template_cfg="./experiments/scAutoFM/supernet/supernet-A_prompt.yaml" \
+  --template_cfg="./experiments/scAutoFM/supernet/supernet-B_prompt.yaml" \
   --output_cfg="./experiments/scAutoFM/subnet/liver_searched.yaml"
 ```
 

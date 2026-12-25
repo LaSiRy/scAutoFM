@@ -157,6 +157,7 @@ scAutoFM/public_data/**/*.h5ad
 **/bayes_search.py
 **/evolution_old.py
 **/evolution_experimental.py
+/scAutoFM/experiments/scAutoFM/supernet/supernet-A_prompt.yaml
 
 # --- Local intermediate-result / analysis helpers (not public release) ---
 **/get_x_embedding.py
