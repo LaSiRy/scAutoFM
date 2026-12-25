@@ -1,25 +1,31 @@
 MODEL_NAME: geneformer
 SUPERNET:
   DEPTH: 12
-  LORA_DIM: 50
+  LORA_DIM: 100
   ADAPTER_DIM: 100
   PREFIX_DIM: 50
 SEARCH_SPACE:
   LORA_DIM:
     - 5
     - 10
+    - 25
     - 50
     - 100
   ADAPTER_DIM:
+    - 5
     - 10
     - 50
     - 100
-    - 150
-    - 200
   PREFIX_DIM:
-    - 0
+    - 5
+    - 10
+    - 25
+    - 50
   PREFIX_DEPTH:
-    - 0
+    - 3
+    - 6
+    - 9
+    - 12
   LORA_DEPTH:
     - 3
     - 6
@@ -31,7 +37,7 @@ SEARCH_SPACE:
     - 9
     - 12
 RETRAIN:
-  LORA_DIM: 
+  LORA_DIM:
     - 50
     - 50
     - 50
@@ -64,11 +70,11 @@ RETRAIN:
     - 50
     - 5
     - 5
+    - 50
+    - 5
+    - 100
     - 0
-    - 0
-    - 0
-    - 0
-    - 0
+    - 50
     - 0
   PREFIX_DIM:
     - 10
@@ -80,7 +86,6 @@ RETRAIN:
     - 25
     - 10
     - 5
+    - 25
     - 0
-    - 0
-    - 0
-
+    - 10
